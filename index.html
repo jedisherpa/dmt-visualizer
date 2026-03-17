@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JediSherpa — DMT Constellation Map v2</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000008;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    width: 100vw;
+    height: 100vh;
+  }
+  canvas { display: block; }
+  #ui {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 28px;
+    background: linear-gradient(180deg, rgba(0,0,8,0.95) 0%, transparent 100%);
+    pointer-events: none;
+    z-index: 10;
+  }
+  #title {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  #title-tag {
+    color: #39FF14;
+    font-size: 9px;
+    letter-spacing: 5px;
+    text-transform: uppercase;
+  }
+  #title-main {
+    color: #fff;
+    font-size: 18px;
+    font-weight: bold;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+  #title-main span { color: #39FF14; }
+  #stats {
+    display: flex;
+    gap: 20px;
+  }
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+  }
+  .stat-n { font-size: 18px; font-weight: bold; }
+  .stat-l { font-size: 8px; letter-spacing: 3px; color: rgba(255,255,255,0.4); text-transform: uppercase; }
+  #legend {
+    position: fixed;
+    bottom: 20px;
+    left: 28px;
+    display: flex;
+    gap: 18px;
+    align-items: center;
+    pointer-events: none;
+    z-index: 10;
+    background: rgba(0,0,8,0.7);
+    padding: 8px 16px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .leg { display: flex; align-items: center; gap: 6px; font-size: 9px; letter-spacing: 2px; color: rgba(255,255,255,0.5); text-transform: uppercase; }
+  .leg-dot { width: 8px; height: 8px; border-radius: 50%; }
+  #hint {
+    position: fixed;
+    bottom: 20px;
+    right: 28px;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: rgba(255,255,255,0.2);
+    text-transform: uppercase;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #tooltip {
+    position: fixed;
+    background: rgba(0,0,8,0.92);
+    border: 1px solid rgba(255,255,255,0.15);
+    padding: 10px 14px;
+    pointer-events: none;
+    z-index: 20;
+    display: none;
+    max-width: 240px;
+  }
+  #tooltip-domain { font-size: 12px; font-weight: bold; margin-bottom: 4px; }
+  #tooltip-project { font-size: 10px; color: rgba(255,255,255,0.5); margin-bottom: 2px; }
+  #tooltip-cluster { font-size: 9px; letter-spacing: 2px; text-transform: uppercase; }
+  #tooltip-link { font-size: 9px; color: rgba(255,255,255,0.3); margin-top: 5px; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="ui">
+  <div id="title">
+    <span id="title-tag">// JEDISHERPA · LIVE ECOSYSTEM · MARCH 2026</span>
+    <div id="title-main">DOMAIN <span>CONSTELLATION</span></div>
+  </div>
+  <div id="stats">
+    <div class="stat"><span class="stat-n" style="color:#39FF14">42</span><span class="stat-l">Live Sites</span></div>
+    <div class="stat"><span class="stat-n" style="color:#00D4FF">29</span><span class="stat-l">Root Domains</span></div>
+    <div class="stat"><span class="stat-n" style="color:#FFB800">14</span><span class="stat-l">Subdomains</span></div>
+    <div class="stat"><span class="stat-n" style="color:#9B59B6">61</span><span class="stat-l">Vercel Projects</span></div>
+  </div>
+</div>
+
+<div id="legend">
+  <div class="leg"><div class="leg-dot" style="background:#39FF14"></div>Pentarchy</div>
+  <div class="leg"><div class="leg-dot" style="background:#00D4FF"></div>Metacanon</div>
+  <div class="leg"><div class="leg-dot" style="background:#FFB800"></div>Personal</div>
+  <div class="leg"><div class="leg-dot" style="background:#9B59B6"></div>Creative</div>
+  <div class="leg"><div class="leg-dot" style="background:#FF6EC7"></div>Tools</div>
+  <div class="leg"><div class="leg-dot" style="background:#00FFB3"></div>World Trans.</div>
+
+</div>
+
+<div id="hint">SCROLL TO ZOOM · DRAG TO PAN · CLICK TO VISIT · HOVER FOR INFO</div>
+
+<div id="tooltip">
+  <div id="tooltip-domain"></div>
+  <div id="tooltip-project"></div>
+  <div id="tooltip-cluster"></div>
+  <div id="tooltip-link"></div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+
+// ── DATA ──────────────────────────────────────────────────────────────────────
+const CLUSTERS = [
+  {
+    id: 'pentarchy', label: 'PENTARCHY UNIVERSE', color: '#39FF14',
+    cx: 0.50, cy: 0.22,
+    hub: { domain: 'godsminddreaming.com', url: 'https://godsminddreaming.com', project: 'pentarchy-landing', isHub: true },
+    children: [
+      { domain: 'dynamis.', url: 'https://dynamis.godsminddreaming.com', project: 'dynamis-website' },
+      { domain: 'ecclesia.', url: 'https://ecclesia.godsminddreaming.com', project: 'ecclesia-website' },
+      { domain: 'kenosis.', url: 'https://kenosis.godsminddreaming.com', project: 'kenosis-world' },
+      { domain: 'cordera.', url: 'https://cordera.godsminddreaming.com', project: 'cordera-website' },
+      { domain: 'ascendia.', url: 'https://ascendia.godsminddreaming.com', project: 'ascendia-website' },
+      { domain: 'godchild.', url: 'https://godchild.godsminddreaming.com', project: 'child-of-god' },
+      { domain: 'pmpe.', url: 'https://pmpe.godsminddreaming.com', project: 'polymath-engine' },
+    ]
+  },
+  {
+    id: 'metacanon', label: 'METACANON NETWORK', color: '#00D4FF',
+    cx: 0.28, cy: 0.72,
+    hub: { domain: 'metacanonai.com', url: 'https://metacanonai.com', project: 'prisms-v3-fresh', isHub: true },
+    children: [
+      { domain: 'sphere.', url: 'https://sphere.metacanonai.com', project: 'metacanon-sphere' },
+      { domain: 'prism.', url: 'https://prism.metacanonai.com', project: 'prism-hero' },
+      { domain: 'handbook.', url: 'https://handbook.metacanonai.com', project: 'public' },
+      { domain: 'metacanon.net', url: 'https://metacanon.net', project: 'vercel_metacanon-net', standalone: true },
+
+      { domain: 'sovereignai.design', url: 'https://sovereignai.design', project: 'vercel_sovereignai-design', standalone: true },
+      { domain: 'sphereai.dev', url: 'https://sphereai.dev', project: 'vercel_sphereai-dev', standalone: true },
+    ]
+  },
+  {
+    id: 'personal', label: 'PERSONAL / BRAND', color: '#FFB800',
+    cx: 0.24, cy: 0.42,
+    hub: { domain: 'iampaulcooper.com', url: 'https://iampaulcooper.com', project: 'so-ive-been-busy', isHub: true },
+    children: [
+      { domain: 'shamanyourself.com', url: 'https://shamanyourself.com', project: 'metacanon-sphere', standalone: true },
+      { domain: 'jedisherpa.com', url: 'https://jedisherpa.com', project: 'jedisherpa-com', standalone: true },
+      { domain: 'paulcooper.ai', url: 'https://paulcooper.ai', project: 'paulcooper-ai', standalone: true },
+      { domain: 'paulcooperai.com', url: 'https://paulcooperai.com', project: 'paulcooperai', standalone: true },
+      { domain: 'feralpharaoh.com', url: 'https://feralpharaoh.com', project: 'feralpharaoh-com', standalone: true },
+      { domain: 'wizardjoe.com', url: 'https://wizardjoe.com', project: 'wizardjoe-showcase', standalone: true },
+    ]
+  },
+  {
+    id: 'creative', label: 'CREATIVE & PROJECTS', color: '#9B59B6',
+    cx: 0.76, cy: 0.42,
+    hub: { domain: 'the12thwitness.com', url: 'https://the12thwitness.com', project: 'the_twelfth_witness', isHub: true },
+    children: [
+      { domain: 'antechamber.art', url: 'https://www.antechamber.art', project: 'vercel_antechamber-art', standalone: true },
+      { domain: 'archangels.art', url: 'https://archangels.art', project: 'vercel_archangels-art', standalone: true },
+      { domain: 'handsofthevoid.com', url: 'https://handsofthevoid.com', project: 'vercel_handsofthevoid-com', standalone: true },
+      { domain: 'obsidianmind.live', url: 'https://obsidianmind.live', project: 'deploy-descent', standalone: true },
+      { domain: 'protocolferal.com', url: 'https://protocolferal.com', project: 'vercel_protocolferal-com', standalone: true },
+      { domain: 'paul.godsminddreaming', url: 'https://paul.godsminddreaming.com', project: 'jedisherpa-mind', standalone: true },
+    ]
+  },
+  {
+    id: 'tools', label: 'TOOLS & PLATFORMS', color: '#FF6EC7',
+    cx: 0.72, cy: 0.72,
+    hub: { domain: 'fisheye.news', url: 'https://fisheye.news', project: 'vercel_fisheye-news', isHub: true },
+    children: [
+      { domain: 'govclaw.com', url: 'https://govclaw.com', project: 'vercel_govclaw-com', standalone: true },
+      { domain: 'alchemistassembly.com', url: 'https://alchemistassembly.com', project: 'vercel_glitch-and-guide', standalone: true },
+      { domain: 're-self.com', url: 'https://re-self.com', project: 'vercel_re-self-com', standalone: true },
+      { domain: 'paulcooper.agency', url: 'https://paulcooper.agency', project: 'the-white-space', standalone: true },
+      { domain: 'metacanon.website', url: 'https://metacanon.website', project: 'vercel_metacanon-website', standalone: true },
+      { domain: 'suckmymarketing.com', url: 'https://suckmymarketing.com', project: 'suckmymarketing', standalone: true },
+    ]
+  },
+  {
+    id: 'wtf', label: 'WORLD TRANSFORMATION', color: '#00FFB3',
+    cx: 0.50, cy: 0.50,
+    hub: { domain: 'worldtransformationfoundation.com', url: 'https://worldtransformationfoundation.com', project: 'wtf-website', isHub: true },
+    children: [
+      { domain: 'sign.worldtransformationfoundation.com', url: 'https://sign.worldtransformationfoundation.com', project: 'wtf-website' },
+    ]
+  },
+
+];
+
+// ── STATE ─────────────────────────────────────────────────────────────────────
+let W, H, nodes = [], edges = [], particles = [];
+let camX = 0, camY = 0, camZ = 1;
+let dragging = false, lastMX = 0, lastMY = 0;
+let hovered = null;
+let t = 0;
+
+// ── RESIZE ────────────────────────────────────────────────────────────────────
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  buildGraph();
+}
+
+// ── BUILD GRAPH ───────────────────────────────────────────────────────────────
+function buildGraph() {
+  nodes = [];
+  edges = [];
+
+  CLUSTERS.forEach(cl => {
+    const cx = cl.cx * W;
+    const cy = cl.cy * H;
+
+    // Hub node
+    const hub = {
+      id: cl.id + '_hub',
+      x: cx, y: cy,
+      domain: cl.hub.domain,
+      url: cl.hub.url || null,
+      project: cl.hub.project,
+      cluster: cl.label,
+      color: cl.color,
+      isHub: true,
+      isPending: cl.hub.pending || false,
+      r: 18,
+      vx: 0, vy: 0,
+      pulseOffset: Math.random() * Math.PI * 2
+    };
+    nodes.push(hub);
+
+    // Cluster label node (invisible, just for label)
+    nodes.push({
+      id: cl.id + '_label',
+      x: cx, y: cy - 44,
+      isLabel: true,
+      label: cl.label,
+      color: cl.color,
+      r: 0
+    });
+
+    // Child nodes arranged in a ring
+    const count = cl.children.length;
+    cl.children.forEach((ch, i) => {
+      const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
+      const dist = ch.standalone ? 90 + Math.random() * 30 : 65 + Math.random() * 20;
+      const nx = cx + Math.cos(angle) * dist;
+      const ny = cy + Math.sin(angle) * dist;
+
+      const node = {
+        id: cl.id + '_' + i,
+        url: ch.url || null,
+        x: nx, y: ny,
+        domain: ch.domain,
+        project: ch.project,
+        cluster: cl.label,
+        color: cl.color,
+        isHub: false,
+        isPending: ch.pending || false,
+        isStandalone: ch.standalone || false,
+        r: ch.standalone ? 9 : 7,
+        vx: 0, vy: 0,
+        pulseOffset: Math.random() * Math.PI * 2
+      };
+      nodes.push(node);
+
+      edges.push({
+        from: hub.id,
+        to: node.id,
+        color: cl.color,
+        isSubdomain: !ch.standalone
+      });
+    });
+  });
+
+  // Spawn initial particles
+  particles = [];
+  for (let i = 0; i < 80; i++) spawnParticle();
+}
+
+function spawnParticle() {
+  particles.push({
+    x: Math.random() * W,
+    y: Math.random() * H,
+    r: Math.random() * 1.2,
+    speed: 0.1 + Math.random() * 0.3,
+    angle: Math.random() * Math.PI * 2,
+    alpha: Math.random() * 0.4 + 0.1,
+    color: ['#39FF14','#00D4FF','#9B59B6','#FF6EC7','#FFB800','#00FFB3'][Math.floor(Math.random()*6)]
+  });
+}
+
+// ── COORDINATE HELPERS ────────────────────────────────────────────────────────
+function worldToScreen(wx, wy) {
+  return {
+    x: (wx - camX) * camZ + W / 2,
+    y: (wy - camY) * camZ + H / 2
+  };
+}
+function screenToWorld(sx, sy) {
+  return {
+    x: (sx - W / 2) / camZ + camX,
+    y: (sy - H / 2) / camZ + camY
+  };
+}
+
+// ── DRAW ──────────────────────────────────────────────────────────────────────
+function hexAlpha(hex, a) {
+  const r = parseInt(hex.slice(1,3),16);
+  const g = parseInt(hex.slice(3,5),16);
+  const b = parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+function drawBackground() {
+  // Deep void
+  ctx.fillStyle = '#000008';
+  ctx.fillRect(0, 0, W, H);
+
+  // Radial nebula glow at center
+  const cx = W / 2, cy = H / 2;
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.7);
+  grad.addColorStop(0, 'rgba(20,0,40,0.6)');
+  grad.addColorStop(0.4, 'rgba(0,5,20,0.4)');
+  grad.addColorStop(1, 'rgba(0,0,8,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawParticles() {
+  particles.forEach(p => {
+    p.x += Math.cos(p.angle) * p.speed;
+    p.y += Math.sin(p.angle) * p.speed;
+    p.angle += (Math.random() - 0.5) * 0.05;
+    if (p.x < 0 || p.x > W || p.y < 0 || p.y > H) {
+      p.x = Math.random() * W;
+      p.y = Math.random() * H;
+    }
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = hexAlpha(p.color, p.alpha);
+    ctx.fill();
+  });
+}
+
+function drawSacredGeometry() {
+  // Draw faint Flower of Life rings behind each hub
+  nodes.filter(n => n.isHub).forEach(n => {
+    const s = worldToScreen(n.x, n.y);
+    const baseR = n.r * camZ * 4;
+    ctx.save();
+    ctx.globalAlpha = 0.04 + 0.02 * Math.sin(t * 0.5 + n.pulseOffset);
+    for (let ring = 1; ring <= 3; ring++) {
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2;
+        const ox = s.x + Math.cos(angle) * baseR * ring * 0.6;
+        const oy = s.y + Math.sin(angle) * baseR * ring * 0.6;
+        ctx.beginPath();
+        ctx.arc(ox, oy, baseR * ring * 0.6, 0, Math.PI * 2);
+        ctx.strokeStyle = n.color;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+    }
+    // Outer hex
+    ctx.beginPath();
+    for (let i = 0; i <= 6; i++) {
+      const angle = (i / 6) * Math.PI * 2 - Math.PI / 6;
+      const hx = s.x + Math.cos(angle) * baseR * 2.2;
+      const hy = s.y + Math.sin(angle) * baseR * 2.2;
+      i === 0 ? ctx.moveTo(hx, hy) : ctx.lineTo(hx, hy);
+    }
+    ctx.strokeStyle = n.color;
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+
+function drawEdges() {
+  edges.forEach(e => {
+    const fromNode = nodes.find(n => n.id === e.from);
+    const toNode = nodes.find(n => n.id === e.to);
+    if (!fromNode || !toNode) return;
+
+    const fs = worldToScreen(fromNode.x, fromNode.y);
+    const ts = worldToScreen(toNode.x, toNode.y);
+
+    // Animated flow dot
+    const progress = (t * 0.4 + edges.indexOf(e) * 0.3) % 1;
+    const fx = fs.x + (ts.x - fs.x) * progress;
+    const fy = fs.y + (ts.y - fs.y) * progress;
+
+    if (e.isSubdomain) {
+      // Bright subdomain line
+      ctx.beginPath();
+      ctx.moveTo(fs.x, fs.y);
+      ctx.lineTo(ts.x, ts.y);
+      const grad = ctx.createLinearGradient(fs.x, fs.y, ts.x, ts.y);
+      grad.addColorStop(0, hexAlpha(e.color, 0.6));
+      grad.addColorStop(1, hexAlpha(e.color, 0.15));
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Flow dot
+      ctx.beginPath();
+      ctx.arc(fx, fy, 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = e.color;
+      ctx.fill();
+    } else {
+      // Dimmer standalone line
+      ctx.beginPath();
+      ctx.moveTo(fs.x, fs.y);
+      ctx.lineTo(ts.x, ts.y);
+      ctx.strokeStyle = hexAlpha(e.color, 0.18);
+      ctx.lineWidth = 0.8;
+      ctx.setLineDash([4, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Flow dot (dimmer)
+      ctx.beginPath();
+      ctx.arc(fx, fy, 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = hexAlpha(e.color, 0.5);
+      ctx.fill();
+    }
+  });
+}
+
+function drawNodes() {
+  nodes.forEach(n => {
+    if (n.isLabel) return;
+
+    const s = worldToScreen(n.x, n.y);
+    const r = n.r * camZ;
+    const pulse = Math.sin(t * 1.5 + n.pulseOffset) * 0.3 + 1;
+    const isHov = hovered === n;
+
+    if (n.isHub) {
+      // Outer glow ring
+      const glowR = r * 2.8 * pulse;
+      const glow = ctx.createRadialGradient(s.x, s.y, r * 0.5, s.x, s.y, glowR);
+      glow.addColorStop(0, hexAlpha(n.color, 0.35));
+      glow.addColorStop(0.5, hexAlpha(n.color, 0.12));
+      glow.addColorStop(1, hexAlpha(n.color, 0));
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, glowR, 0, Math.PI * 2);
+      ctx.fillStyle = glow;
+      ctx.fill();
+
+      // Rotating outer ring
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(t * 0.3);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.7, 0, Math.PI * 2);
+      ctx.strokeStyle = hexAlpha(n.color, 0.4);
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Counter-rotating inner ring
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(-t * 0.5);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.25, 0, Math.PI * 2);
+      ctx.strokeStyle = hexAlpha(n.color, 0.6);
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.restore();
+
+      // Core circle
+      const coreGrad = ctx.createRadialGradient(s.x - r*0.3, s.y - r*0.3, 0, s.x, s.y, r);
+      coreGrad.addColorStop(0, '#ffffff');
+      coreGrad.addColorStop(0.3, n.color);
+      coreGrad.addColorStop(1, hexAlpha(n.color, 0.6));
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = coreGrad;
+      ctx.fill();
+
+      if (n.isPending) {
+        // Warning ring
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, r + 4, 0, Math.PI * 2);
+        ctx.strokeStyle = '#FF4444';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3,3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+    } else {
+      // Child node glow
+      const glowR = r * 3 * pulse;
+      const glow = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, glowR);
+      glow.addColorStop(0, hexAlpha(n.color, 0.25));
+      glow.addColorStop(1, hexAlpha(n.color, 0));
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, glowR, 0, Math.PI * 2);
+      ctx.fillStyle = glow;
+      ctx.fill();
+
+      // Core
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = n.isStandalone ? hexAlpha(n.color, 0.7) : n.color;
+      ctx.fill();
+
+      if (n.isPending) {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, r + 3, 0, Math.PI * 2);
+        ctx.strokeStyle = '#FF4444';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([2,2]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    // Hover ring
+    if (isHov) {
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r * (n.isHub ? 2.2 : 2), 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.6;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  });
+}
+
+function drawLabels() {
+  nodes.forEach(n => {
+    if (n.isLabel) {
+      // Cluster label
+      const s = worldToScreen(n.x, n.y);
+      ctx.save();
+      ctx.globalAlpha = 0.55;
+      ctx.font = `bold ${Math.max(8, 9 * camZ)}px 'Courier New'`;
+      ctx.fillStyle = n.color;
+      ctx.textAlign = 'center';
+      ctx.letterSpacing = '3px';
+      ctx.fillText('// ' + n.label, s.x, s.y);
+      ctx.restore();
+      return;
+    }
+
+    const s = worldToScreen(n.x, n.y);
+    const r = n.r * camZ;
+    const isHov = hovered === n;
+    const alpha = isHov ? 1 : (n.isHub ? 0.9 : 0.65);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    if (n.isHub) {
+      // Domain label below hub
+      ctx.font = `bold ${Math.max(9, 11 * camZ)}px 'Courier New'`;
+      ctx.fillStyle = n.color;
+      ctx.textAlign = 'center';
+      ctx.fillText(n.domain, s.x, s.y + r + 16 * camZ);
+    } else {
+      // Subdomain label
+      ctx.font = `${Math.max(8, 9 * camZ)}px 'Courier New'`;
+      ctx.fillStyle = hexAlpha(n.color, 0.85);
+      ctx.textAlign = 'center';
+      ctx.fillText(n.domain, s.x, s.y + r + 12 * camZ);
+    }
+
+    ctx.restore();
+  });
+}
+
+function drawCenterGlyph() {
+  // Central Torus / mandala glyph
+  const cx = worldToScreen(W * 0.50, H * 0.47).x;
+  const cy = worldToScreen(W * 0.50, H * 0.47).y;
+  const maxR = 60 * camZ;
+
+  ctx.save();
+  ctx.globalAlpha = 0.06;
+  for (let ring = 1; ring <= 5; ring++) {
+    const rr = maxR * ring / 5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+  }
+  // Spokes
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2 + t * 0.05;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(angle) * maxR, cy + Math.sin(angle) * maxR);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 0.3;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ── ANIMATION LOOP ────────────────────────────────────────────────────────────
+function frame() {
+  t += 0.012;
+  ctx.clearRect(0, 0, W, H);
+
+  drawBackground();
+  drawParticles();
+  drawCenterGlyph();
+  drawSacredGeometry();
+  drawEdges();
+  drawNodes();
+  drawLabels();
+
+  requestAnimationFrame(frame);
+}
+
+// ── INTERACTION ───────────────────────────────────────────────────────────────
+function getHovered(mx, my) {
+  const w = screenToWorld(mx, my);
+  let closest = null, minDist = Infinity;
+  nodes.forEach(n => {
+    if (n.isLabel) return;
+    const dx = n.x - w.x, dy = n.y - w.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    const hitR = n.r * 2.5;
+    if (dist < hitR && dist < minDist) {
+      minDist = dist;
+      closest = n;
+    }
+  });
+  return closest;
+}
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  hovered = getHovered(mx, my);
+
+  if (hovered) {
+    tooltip.style.display = 'block';
+    tooltip.style.left = (e.clientX + 16) + 'px';
+    tooltip.style.top = (e.clientY - 10) + 'px';
+    document.getElementById('tooltip-domain').textContent = hovered.domain;
+    document.getElementById('tooltip-domain').style.color = hovered.color;
+    document.getElementById('tooltip-project').textContent = '→ ' + hovered.project;
+    document.getElementById('tooltip-cluster').textContent = hovered.cluster;
+    document.getElementById('tooltip-cluster').style.color = hexAlpha(hovered.color, 0.6);
+    document.getElementById('tooltip-link').textContent = hovered.url ? '↗ click to open' : '⚠ not yet live';
+    canvas.style.cursor = hovered.url ? 'pointer' : 'default';
+  } else {
+    tooltip.style.display = 'none';
+    canvas.style.cursor = dragging ? 'grabbing' : 'grab';
+  }
+
+  if (dragging) {
+    const dx = e.clientX - lastMX;
+    const dy = e.clientY - lastMY;
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) mouseMovedSincDown = true;
+    camX -= dx / camZ;
+    camY -= dy / camZ;
+    lastMX = e.clientX;
+    lastMY = e.clientY;
+  }
+});
+
+// Track if mouse moved between down and up (to distinguish click from drag)
+let mouseMovedSincDown = false;
+
+canvas.addEventListener('mousedown', e => {
+  dragging = true;
+  mouseMovedSincDown = false;
+  lastMX = e.clientX;
+  lastMY = e.clientY;
+  canvas.style.cursor = 'grabbing';
+});
+
+canvas.addEventListener('click', e => {
+  if (mouseMovedSincDown) return; // was a drag, not a click
+  const rect = canvas.getBoundingClientRect();
+  const clicked = getHovered(e.clientX - rect.left, e.clientY - rect.top);
+  if (clicked && clicked.url) {
+    window.open(clicked.url, '_blank', 'noopener,noreferrer');
+  }
+});
+
+canvas.addEventListener('mouseup', () => {
+  dragging = false;
+  canvas.style.cursor = 'grab';
+});
+
+canvas.addEventListener('mouseleave', () => {
+  dragging = false;
+  tooltip.style.display = 'none';
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const zoomFactor = e.deltaY > 0 ? 0.92 : 1.09;
+  const before = screenToWorld(e.clientX, e.clientY);
+  camZ *= zoomFactor;
+  camZ = Math.max(0.25, Math.min(4, camZ));
+  const after = screenToWorld(e.clientX, e.clientY);
+  camX += before.x - after.x;
+  camY += before.y - after.y;
+}, { passive: false });
+
+// Touch support
+let lastTouchDist = null;
+canvas.addEventListener('touchstart', e => {
+  if (e.touches.length === 1) {
+    dragging = true;
+    lastMX = e.touches[0].clientX;
+    lastMY = e.touches[0].clientY;
+  }
+});
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 1 && dragging) {
+    camX -= (e.touches[0].clientX - lastMX) / camZ;
+    camY -= (e.touches[0].clientY - lastMY) / camZ;
+    lastMX = e.touches[0].clientX;
+    lastMY = e.touches[0].clientY;
+  } else if (e.touches.length === 2) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (lastTouchDist) {
+      camZ *= dist / lastTouchDist;
+      camZ = Math.max(0.25, Math.min(4, camZ));
+    }
+    lastTouchDist = dist;
+  }
+}, { passive: false });
+canvas.addEventListener('touchend', () => {
+  dragging = false;
+  lastTouchDist = null;
+});
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+window.addEventListener('resize', resize);
+resize();
+frame();
+</script>
+</body>
+</html>
